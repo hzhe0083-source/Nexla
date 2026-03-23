@@ -12,6 +12,28 @@ It reads public dataset information from Hugging Face and renders:
 
 ## Run
 
+There are two supported ways to run the project:
+
+- one-command local run: `uv run run.py`
+- production-like local run: build the frontend first, then let FastAPI serve the built SPA
+- development mode: run the backend and Vite dev server separately
+
+### One-Command Run
+
+From the repository root:
+
+```bash
+uv run run.py
+```
+
+This launcher will:
+
+- install frontend dependencies when needed
+- rebuild the frontend when the build output is missing or stale
+- start the FastAPI app on `http://127.0.0.1:3000/`
+
+### Production-Like Local Run
+
 Install backend dependencies:
 
 ```bash
@@ -36,22 +58,24 @@ Start the app from the repository root:
 
 Open `http://127.0.0.1:3000/`.
 
-## Development
+### Development Mode
 
-Backend:
+Run the backend in one terminal:
 
 ```bash
 .venv/bin/python main.py
 ```
 
-Frontend dev server:
+Run the frontend dev server in another terminal:
 
 ```bash
 cd frontend
 npm run dev
 ```
 
-The Vite dev server proxies `/api` and `/health` to `http://127.0.0.1:3000`.
+Open `http://127.0.0.1:5173/`.
+
+The Vite dev server proxies `/api` and `/health` to `http://127.0.0.1:3000`, so both processes need to be running in development mode.
 
 ## Structure
 
@@ -61,7 +85,7 @@ The Vite dev server proxies `/api` and `/health` to `http://127.0.0.1:3000`.
 - `docs/`: architecture and project documentation
 - `main.py`: root startup entrypoint
 
-More detail: [docs/architecture.md](docs/architecture.md)
+More detail: [docs/architecture.md](docs/architecture.md), [docs/data-flow.md](docs/data-flow.md)
 
 ## API
 

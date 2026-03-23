@@ -81,11 +81,15 @@ function formatTimecode(totalSeconds, fps = 30) {
   return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}:${String(frame).padStart(2, "0")}`;
 }
 
+function roundToHundredths(value) {
+  return Math.round(value * 100) / 100;
+}
+
 function formatRangeField(value) {
   if (!Number.isFinite(value)) {
     return "0.00";
   }
-  return Math.max(value, 0).toFixed(2);
+  return roundToHundredths(Math.max(value, 0)).toFixed(2);
 }
 
 function getTickSteps(pixelsPerSecond) {
@@ -132,13 +136,54 @@ function formatRulerLabel(time, mode, fps) {
 function parseNumericInput(rawValue, fallbackValue, minValue, maxValue) {
   const parsedValue = Number(rawValue);
   if (!Number.isFinite(parsedValue)) {
-    return clampValue(fallbackValue, minValue, maxValue);
+    return roundToHundredths(clampValue(fallbackValue, minValue, maxValue));
   }
-  return clampValue(parsedValue, minValue, maxValue);
+  return roundToHundredths(clampValue(parsedValue, minValue, maxValue));
 }
 
 function getLaneDefinition(category) {
   return LANE_DEFINITIONS.find((definition) => definition.id === category) || LANE_DEFINITIONS[0];
+}
+
+function TimeInput({ value, min, max, onCommit }) {
+  const [draft, setDraft] = useState(null);
+  const committed = formatRangeField(value);
+
+  function handleChange(event) {
+    setDraft(event.target.value);
+  }
+
+  function commit(raw) {
+    setDraft(null);
+    const parsed = parseNumericInput(raw, value, min, max);
+    if (parsed !== roundToHundredths(clampValue(value, min, max))) {
+      onCommit(parsed);
+    }
+  }
+
+  function handleBlur(event) {
+    commit(event.target.value);
+  }
+
+  function handleKeyDown(event) {
+    if (event.key === "Enter") {
+      event.currentTarget.blur();
+    } else if (event.key === "Escape") {
+      setDraft(null);
+      event.currentTarget.blur();
+    }
+  }
+
+  return (
+    <input
+      type="text"
+      inputMode="decimal"
+      value={draft !== null ? draft : committed}
+      onChange={handleChange}
+      onBlur={handleBlur}
+      onKeyDown={handleKeyDown}
+    />
+  );
 }
 
 export default function AnnotationWorkspaceCard({
@@ -333,6 +378,7 @@ export default function AnnotationWorkspaceCard({
                   className="review-stage-player"
                   preload="metadata"
                   playsInline
+                  controls
                   src={videoSource}
                 />
               ) : (
@@ -348,29 +394,6 @@ export default function AnnotationWorkspaceCard({
                 </div>
               </div>
 
-              <div className="review-stage-overlay review-stage-overlay-center">
-                <button
-                  type="button"
-                  className="review-stage-skip"
-                  onClick={() => onSeekRelative(-10)}
-                >
-                  -10
-                </button>
-                <button
-                  type="button"
-                  className="review-stage-play"
-                  onClick={onTogglePlayback}
-                >
-                  {isPaused ? "Play" : "Pause"}
-                </button>
-                <button
-                  type="button"
-                  className="review-stage-skip"
-                  onClick={() => onSeekRelative(10)}
-                >
-                  +10
-                </button>
-              </div>
             </div>
 
             <div className="review-stage-footer">
@@ -409,16 +432,6 @@ export default function AnnotationWorkspaceCard({
             </header>
 
             <div className="review-sidebar-list">
-              {taskContext?.text ? (
-                <article className="annotation-context-card">
-                  <div className="annotation-context-head">
-                    <span className="annotation-context-kicker">Task Context</span>
-                    <span className="annotation-context-meta">{taskContext.label || "Task Description"}</span>
-                  </div>
-                  <p className="annotation-context-copy">{taskContext.text}</p>
-                </article>
-              ) : null}
-
               {sortedAnnotations.length ? (
                 sortedAnnotations.map((annotation) => {
                   const laneDefinition = getLaneDefinition(annotation.category);
@@ -480,33 +493,21 @@ export default function AnnotationWorkspaceCard({
 
                             <label className="annotation-edit-field">
                               <span>Start</span>
-                              <input
-                                type="number"
-                                step="0.1"
-                                min="0"
+                              <TimeInput
+                                value={annotation.startTime}
+                                min={0}
                                 max={safeDuration}
-                                value={formatRangeField(annotation.startTime)}
-                                onChange={(event) =>
-                                  onUpdateAnnotation(annotation.id, {
-                                    startTime: parseNumericInput(event.target.value, annotation.startTime, 0, safeDuration),
-                                  })
-                                }
+                                onCommit={(v) => onUpdateAnnotation(annotation.id, { startTime: v })}
                               />
                             </label>
 
                             <label className="annotation-edit-field">
                               <span>End</span>
-                              <input
-                                type="number"
-                                step="0.1"
+                              <TimeInput
+                                value={annotationEnd}
                                 min={annotation.startTime}
                                 max={safeDuration}
-                                value={formatRangeField(annotationEnd)}
-                                onChange={(event) =>
-                                  onUpdateAnnotation(annotation.id, {
-                                    endTime: parseNumericInput(event.target.value, annotationEnd, annotation.startTime, safeDuration),
-                                  })
-                                }
+                                onCommit={(v) => onUpdateAnnotation(annotation.id, { endTime: v })}
                               />
                             </label>
                           </div>
@@ -563,6 +564,16 @@ export default function AnnotationWorkspaceCard({
             </div>
           </aside>
         </div>
+
+        {taskContext?.text ? (
+          <section className="review-task-strip">
+            <div className="review-task-strip-head">
+              <span className="annotation-context-kicker">Task Context</span>
+              <span className="review-task-strip-meta">{taskContext.label || "Task Description"}</span>
+            </div>
+            <p className="review-task-strip-copy">{taskContext.text}</p>
+          </section>
+        ) : null}
 
         <div className="timeline-dock">
           <div className="timeline-toolbar">

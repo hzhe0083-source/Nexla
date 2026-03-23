@@ -40,7 +40,7 @@ export default function ChartCard({ title, subtitle, option }) {
   }, [option]);
 
   return (
-    <section className="card section-card">
+    <section className="content-panel section-card chart-card">
       <header className="section-head">
         <div>
           <h3>{title}</h3>

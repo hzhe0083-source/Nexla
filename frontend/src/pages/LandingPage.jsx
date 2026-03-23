@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import Suggestions from "../components/common/Suggestions";
 
@@ -14,11 +14,29 @@ export default function LandingPage({
 }) {
   const [entryMode, setEntryMode] = useState("intro");
   const [isFocusedSearch, setIsFocusedSearch] = useState(false);
-  const [pointerGlow, setPointerGlow] = useState({
-    x: "50%",
-    y: "50%",
-    opacity: 0.18,
-  });
+  const [isPointerActive, setIsPointerActive] = useState(false);
+  const rootRef = useRef(null);
+  const pointerFrameRef = useRef(0);
+
+  function applyPointerPosition(x, y) {
+    if (!rootRef.current) {
+      return;
+    }
+
+    rootRef.current.style.setProperty("--pointer-x", `${x}px`);
+    rootRef.current.style.setProperty("--pointer-y", `${y}px`);
+  }
+
+  function queuePointerPosition(x, y) {
+    if (pointerFrameRef.current) {
+      window.cancelAnimationFrame(pointerFrameRef.current);
+    }
+
+    pointerFrameRef.current = window.requestAnimationFrame(() => {
+      applyPointerPosition(x, y);
+      pointerFrameRef.current = 0;
+    });
+  }
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -31,47 +49,47 @@ export default function LandingPage({
     };
   }, []);
 
+  useEffect(() => {
+    applyPointerPosition(window.innerWidth / 2, window.innerHeight / 2);
+
+    return () => {
+      if (pointerFrameRef.current) {
+        window.cancelAnimationFrame(pointerFrameRef.current);
+      }
+    };
+  }, []);
+
   function handleSubmit(event) {
     event.preventDefault();
     void onLoadDataset(query);
   }
 
+  function handlePointerUpdate(event) {
+    const bounds = event.currentTarget.getBoundingClientRect();
+    const relativeX = event.clientX - bounds.left;
+    const relativeY = event.clientY - bounds.top;
+
+    if (!isPointerActive) {
+      setIsPointerActive(true);
+    }
+
+    queuePointerPosition(relativeX, relativeY);
+  }
+
   return (
     <div
+      ref={rootRef}
       className={`minimal-app ${entryMode}`}
-      style={{
-        "--pointer-x": pointerGlow.x,
-        "--pointer-y": pointerGlow.y,
-        "--pointer-opacity": String(pointerGlow.opacity),
-      }}
-      onPointerMove={(event) => {
-        const bounds = event.currentTarget.getBoundingClientRect();
-        const relativeX = ((event.clientX - bounds.left) / bounds.width) * 100;
-        const relativeY = ((event.clientY - bounds.top) / bounds.height) * 100;
-
-        setPointerGlow({
-          x: `${relativeX}%`,
-          y: `${relativeY}%`,
-          opacity: entryMode === "focus-search" ? 0.24 : 0.18,
-        });
-      }}
+      data-pointer-active={isPointerActive ? "true" : "false"}
+      onPointerEnter={handlePointerUpdate}
+      onPointerMove={handlePointerUpdate}
       onPointerLeave={() => {
-        setPointerGlow({
-          x: "50%",
-          y: "50%",
-          opacity: entryMode === "focus-search" ? 0.18 : 0.12,
-        });
+        setIsPointerActive(false);
       }}
     >
-      <div className="minimal-fallback" aria-hidden="true">
-        <span className="particle particle-a" />
-        <span className="particle particle-b" />
-        <span className="particle particle-c" />
-        <span className="particle particle-d" />
-      </div>
+      <div className="minimal-fallback" aria-hidden="true" />
       <div className="minimal-overlay" />
       <div className="minimal-pointer-glow" />
-      <div className="minimal-focus-haze" />
 
       <header className="minimal-topbar">
         <div className="minimal-brand">Nexla</div>
@@ -121,7 +139,8 @@ export default function LandingPage({
                 className="minimal-example"
                 onClick={() => {
                   setQuery(item);
-                  void onLoadDataset(item);
+                  setSuggestions([]);
+                  setIsFocusedSearch(true);
                 }}
               >
                 {item}

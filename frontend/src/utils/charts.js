@@ -1,10 +1,22 @@
+const ENERGY_COLORS = ["#58e8ff", "#9bff62", "#ffd666", "#6b8cff", "#ff84d2"];
+
+function buildTooltip() {
+  return {
+    trigger: "item",
+    backgroundColor: "rgba(8, 12, 18, 0.94)",
+    borderColor: "rgba(88, 232, 255, 0.18)",
+    borderWidth: 1,
+    textStyle: { color: "#e8fbff", fontSize: 12 },
+  };
+}
+
 export function buildPieOption(rows) {
   return {
-    color: ["#ffffff", "#aaaaaa", "#777777", "#444444", "#222222"],
-    tooltip: { trigger: "item" },
+    color: ENERGY_COLORS,
+    tooltip: buildTooltip(),
     legend: {
       bottom: 0,
-      textStyle: { color: "#888888", fontSize: 12 },
+      textStyle: { color: "#97afc2", fontSize: 12 },
     },
     series: [
       {
@@ -12,12 +24,14 @@ export function buildPieOption(rows) {
         radius: ["46%", "72%"],
         center: ["50%", "42%"],
         label: {
-          color: "#ffffff",
+          color: "#effcff",
           fontSize: 12,
         },
         itemStyle: {
-          borderColor: "#050505",
+          borderColor: "#0a1016",
           borderWidth: 2,
+          shadowBlur: 18,
+          shadowColor: "rgba(88, 232, 255, 0.08)",
         },
         data: rows,
       },
@@ -28,20 +42,21 @@ export function buildPieOption(rows) {
 export function buildBarOption(labels, values) {
   return {
     grid: { left: 88, right: 20, top: 16, bottom: 16 },
-    tooltip: { trigger: "axis", axisPointer: { type: "shadow" } },
+    tooltip: { ...buildTooltip(), trigger: "axis", axisPointer: { type: "shadow" } },
     xAxis: {
       type: "value",
-      axisLabel: { color: "#888888" },
-      splitLine: { lineStyle: { color: "#222222" } },
+      axisLabel: { color: "#97afc2" },
+      axisLine: { lineStyle: { color: "rgba(88, 232, 255, 0.12)" } },
+      splitLine: { lineStyle: { color: "rgba(88, 232, 255, 0.08)" } },
     },
     yAxis: {
       type: "category",
       data: labels,
       axisLabel: {
-        color: "#ffffff",
+        color: "#effcff",
         fontSize: 12,
       },
-      axisLine: { lineStyle: { color: "#222222" } },
+      axisLine: { lineStyle: { color: "rgba(88, 232, 255, 0.12)" } },
     },
     series: [
       {
@@ -49,8 +64,21 @@ export function buildBarOption(labels, values) {
         data: values,
         barWidth: 18,
         itemStyle: {
-          borderRadius: 0,
-          color: "#444444",
+          borderRadius: 6,
+          color: {
+            type: "linear",
+            x: 0,
+            y: 0,
+            x2: 1,
+            y2: 0,
+            colorStops: [
+              { offset: 0, color: "#46dfff" },
+              { offset: 0.64, color: "#7bf7df" },
+              { offset: 1, color: "#9bff62" },
+            ],
+          },
+          shadowBlur: 16,
+          shadowColor: "rgba(88, 232, 255, 0.18)",
         },
       },
     ],
@@ -102,7 +130,7 @@ export function buildJointComparisonOption(
           silent: true,
           showSymbol: false,
           lineStyle: {
-            color: "#f4d35e",
+            color: "#ffd666",
             width: 1.5,
             type: "dashed",
           },
@@ -120,7 +148,7 @@ export function buildJointComparisonOption(
       name: "Action Now",
       type: "scatter",
       symbolSize: 10,
-      itemStyle: { color: "#64e6ef" },
+      itemStyle: { color: "#58e8ff" },
       tooltip: { show: false },
       data: [[displayPlaybackTime, playbackPosition.actionValue]],
     });
@@ -130,7 +158,7 @@ export function buildJointComparisonOption(
       name: "State Now",
       type: "scatter",
       symbolSize: 10,
-      itemStyle: { color: "#e25f78" },
+      itemStyle: { color: "#9bff62" },
       tooltip: { show: false },
       data: [[displayPlaybackTime, playbackPosition.stateValue]],
     });
@@ -139,36 +167,36 @@ export function buildJointComparisonOption(
   return {
     animation: false,
     grid: { left: 46, right: 14, top: 12, bottom: 28 },
-    tooltip: { trigger: "axis" },
+    tooltip: { ...buildTooltip(), trigger: "axis" },
     xAxis: {
       type: "value",
       axisLabel: {
-        color: "#888888",
+        color: "#97afc2",
         fontSize: 10,
         formatter: (value) => value.toFixed(1),
       },
-      axisLine: { lineStyle: { color: "#222222" } },
+      axisLine: { lineStyle: { color: "rgba(88, 232, 255, 0.12)" } },
     },
     yAxis: {
       type: "value",
-      axisLabel: { color: "#888888", fontSize: 10 },
-      splitLine: { lineStyle: { color: "#222222" } },
+      axisLabel: { color: "#97afc2", fontSize: 10 },
+      splitLine: { lineStyle: { color: "rgba(88, 232, 255, 0.08)" } },
     },
     series: [
       {
         name: "Action",
         type: "line",
         showSymbol: false,
-        lineStyle: { width: 2, color: "#64e6ef" },
-        itemStyle: { color: "#64e6ef" },
+        lineStyle: { width: 2, color: "#58e8ff" },
+        itemStyle: { color: "#58e8ff" },
         data: actionSeries,
       },
       {
         name: "State",
         type: "line",
         showSymbol: false,
-        lineStyle: { width: 2, color: "#e25f78" },
-        itemStyle: { color: "#e25f78" },
+        lineStyle: { width: 2, color: "#9bff62" },
+        itemStyle: { color: "#9bff62" },
         data: stateSeries,
       },
       ...playbackLineSeries,

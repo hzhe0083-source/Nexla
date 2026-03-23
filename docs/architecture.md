@@ -1,16 +1,37 @@
 # 系统架构
 
+```mermaid
+flowchart LR
+    A[读取数据集] --> B[数据阅读与视频页面]
+    B --> C[PAM / K-Medoids 原型聚类]
+    C --> D[人工标注原型轨迹]
+    D --> E[robot_data_analysis 算子过滤与质检]
+    E --> F[ProSemA 语义扩散]
+    F --> G[全量轨迹获得语义标签与质量标签]
+```
+
+
+
+上图描述的是当前架构文档定义的顶层目标工作流：
+
+从读取数据集开始，进入视频页面做轨迹审阅，通过 PAM 收敛出原型轨迹，再对原型做人工标注；随后引入 `robot_data_analysis` 的过滤 / 质检算子，为样本补充质量标签；最后通过 `ProSemA` 做语义扩散，让全量轨迹同时获得语义标签与质量标签。
+
+## 目录
+
+1. [文档目标](#1-文档目标)
+2. [系统总览](#2-系统总览)
+3. [仓库结构](#3-仓库结构)
+4. [运行拓扑](#4-运行拓扑)
+5. [架构边界](#5-架构边界)
+6. [核心数据流](#6-核心数据流)
+7. [当前 API 面](#7-当前-api-面)
+8. [团队协作拆分建议](#8-团队协作拆分建议)
+9. [当前缺口与风险](#9-当前缺口与风险)
+10. [建议的下一阶段路线](#10-建议的下一阶段路线)
+11. [团队开发守则](#11-团队开发守则)
+12. [总结](#12-总结)
+
 ## 1. 文档目标
-
-这份文档用于说明 `Nexla` 当前的真实架构，并为下一阶段团队协作开发提供统一认知。
-
-它不只是目录说明，而是要回答下面几个问题：
-
-- 这个系统当前解决什么问题
-- 前端、后端、算法层分别负责什么
-- 数据是怎么从 Hugging Face 流到页面上的
-- 哪些模块已经稳定，哪些只是扩展预留
-- 团队应该如何按边界拆分开发任务
 
 当前项目本质上是一个面向公开 LeRobot 数据集的分析与审阅工作台，已经具备以下能力：
 
@@ -33,12 +54,60 @@
 3. `algorithms/`
    纯逻辑层，负责无副作用的数据转换、字段推断、视频匹配和轨迹整理。
 
-目前系统还没有：
+### 2.1 面向标注扩散的主数据流
+
+如果从“数据集读取 -> 语义原型发现 -> 人工标注 -> 自动过滤 -> 全量扩散打标”的角度来描述，本项目希望承载的是下面这条主链路：
+
+1. 读取 dataset
+   用户先在入口页加载公开 LeRobot dataset，并进入数据阅读与视频页面。
+2. 进入视频页面
+   用户在 `Video Preview` / 单视频工作台里查看 episode、视频、时间轴和任务描述，确认当前任务语义。
+3. 执行 PAM 聚类收敛
+   对轨迹集合先做特征抽取与 DTW 距离建模，再通过 PAM / K-Medoids 收敛出若干个运动原型类别。
+4. 选择原型并做人类标注
+   在每个原型簇中选择代表性轨迹，由人工给关键阶段、事件边界或语义段落打标签。
+5. 执行数据过滤
+   对原始 episode 或聚类后的样本集合，调用 `robot_data_analysis` 中的数据过滤与质检算子，筛掉明显不合格、异常、结构缺失或时间不同步的样本，并为样本补充质量 tag。
+6. 执行 ProSemA 扩散
+   将人工标注过的少量原型轨迹，通过 `docs/ProSemA.md` 描述的多原型 DTW 语义对齐与传播方法扩散到全部轨迹，使未人工逐条标注的数据也获得阶段标签、语义标签和置信度信息。
+7. 汇总生成全量标签结果
+   最终每条轨迹都应尽量具备两类附加信息：
+   - 语义标注 tag：来自人工标注加 ProSemA 扩散
+   - 质量过滤 tag：来自 `robot_data_analysis` 的质检 / 过滤算子
+
+可以把这条链路概括成：
+
+```text
+Dataset Reader
+  -> Video Preview / Single Video Workspace
+  -> PAM / K-Medoids 聚类得到原型轨迹
+  -> 人工标注原型轨迹
+  -> robot_data_analysis 算子执行过滤与质检
+  -> ProSemA 语义扩散
+  -> 全量 episode 获得语义 tag + 质量 tag
+```
+
+这条链路和当前仓库里几个文档 / 模块的关系如下：
+
+- `docs/ProSemA.md`
+  定义多原型 DTW 语义阶段对齐和标签传播方法。
+- `docs/robot-data-analysis-operators.md`
+  说明 `robot_data_analysis` 里的核心过滤 / 质检算子公式。
+- `frontend/src/pages/VideoPreviewPage.jsx`
+  当前单视频审阅、任务描述、时间轴和标注交互的主要承载页。
+- `frontend/src/components/annotations/AnnotationWorkspaceCard.jsx`
+  当前人工标注工作台原型。
+
+需要明确的是：
+
+- 现在的前端工作台已经能承载“人工标注原型轨迹”这一步的 UI 原型。
+- PAM 聚类、`robot_data_analysis` 过滤算子、ProSemA 扩散这三步，更接近当前项目的目标工作流和下一阶段集成方向，而不是已经完全在这个仓库里端到端串起来的现状。
+
+因目前还没有进行服务器申请系统还没有：
 
 - 数据库
 - 消息队列
 - 持久化标注存储
-- 多用户协作状态管理
 
 运行时主要依赖 Hugging Face 侧资源：
 
@@ -333,7 +402,7 @@ Browser
 - 现在的 annotation 状态只存在 `VideoPreviewPage.jsx` 的前端本地 state 中
 - 没有后端 annotation API
 - 没有持久化存储
-- 没有用户、会话、协同锁等概念
+- 没有用户账号体系、标注持久层或协同锁等机制
 
 因此更准确的描述是：
 
@@ -342,80 +411,193 @@ Browser
 
 ## 6. 核心数据流
 
-### 6.1 Dataset Dashboard 流
+这一节不再只按“页面读取链路”来写，而是直接按目标工作流来描述系统如何从 dataset 走到“全量带标签数据”。
+
+### 6.1 Dataset 读取与任务进入
 
 目标：
-让用户输入一个 dataset id 后，快速看到可读的整体概览。
+把公开 LeRobot dataset 读取进来，形成后续聚类、人工标注和扩散的输入。
 
 流程：
 
-1. 前端调用 `/api/bootstrap`
-2. 页面获取示例 dataset 列表
-3. 用户输入或点击 dataset id
-4. 前端调用 `/api/dataset?dataset=owner/name`
-5. 后端读取：
+1. 前端调用 `/api/bootstrap` 获取默认数据集和示例数据集。
+2. 用户输入或点击 dataset id。
+3. 前端调用 `/api/dataset?dataset=owner/name` 加载全局概览。
+4. 后端读取：
    - dataset metadata
    - `meta/info.json`
    - `README.md`
    - quicksearch 结果
-6. `algorithms/datasets.py` 把原始数据整理成 dashboard payload
-7. 前端渲染概览卡片、图表、链接、feature 列表和文件摘要
+5. `algorithms/datasets.py` 生成 dashboard payload。
+6. 用户在 `Data Reader` 中确认任务结构、文件组成、feature 分布和数据规模。
 
-### 6.2 Record Selector 流
+这一阶段的产出不是标签，而是：
+
+- 可读的数据集概览
+- 后续视频浏览与 episode 选择的入口
+
+### 6.2 视频页与单视频审阅进入
 
 目标：
-构建 task 和 episode 两级选择器，帮助用户从 dataset 进入具体 record。
+把 dataset 级信息收敛到可审阅的具体 episode / 视频片段上，为原型发现和人工标注做准备。
 
 流程：
 
-1. 前端 `useRecordMode` 调用 `/api/records`
-2. 后端先探测 viewer config 与 split
-3. 后端读取少量 viewer rows，用于推断 `record_key_field`
-4. 后端读取 `meta/tasks.parquet` 与 `meta/episodes/*.parquet`
-5. service 层生成：
+1. 前端调用 `/api/records` 构建 task / episode 选择器。
+2. 后端结合 viewer rows、`meta/tasks.parquet` 和 `meta/episodes/*.parquet` 推断：
+   - `record_key_field`
    - `task_options`
    - `episode_options_by_task`
    - `default_task`
    - `default_record`
-6. 前端把这套结果用于 task / episode 联动选择
-
-### 6.3 Record Detail 流
-
-目标：
-围绕单条 record 展示结构化上下文、轨迹和匹配视频。
-
-流程：
-
-1. 前端选中 record key
-2. 前端调用 `/api/record`
-3. 后端按 `record_key_field` 到 viewer 取过滤后的 rows
-4. 后端推断：
-   - task field / task value
-   - episode field / episode value
-   - resolved episode index
-5. 后端读取 episode parquet 中的视频元信息
-6. 后端进一步产出：
-   - summary
+3. 用户选择 record / episode 后，前端调用 `/api/record` 与 `/api/videos`。
+4. 后端进一步返回：
+   - record summary
    - preview rows
-   - joint trajectory
    - matched videos
-7. 前端渲染 record 概览与轨迹图表
+   - joint trajectory
+5. 前端进入 `Video Preview`，并在 switch 模式下打开单视频工作台。
 
-### 6.4 Video Preview 流
+这一阶段的核心意义是：
+
+- 把“数据集级浏览”切换成“轨迹级与视频级审阅”
+- 让后续的聚类、原型选取和人工标注都落到具体 episode 上
+
+### 6.3 PAM 聚类收敛与原型轨迹发现
 
 目标：
-既支持按 dataset 看全部视频，也支持按 record 看精确匹配到的片段。
+从一批演示轨迹中自动收敛出少量代表性的运动原型，减少人工逐条标注成本。
 
-流程：
+对应方法参考：
 
-1. 前端调用 `/api/videos`
-2. 后端返回两种形态之一：
-   - dataset 级分页视频列表
-   - 带 `record_key_field` 和 `record_key` 时的 record 级匹配视频列表
-3. 前端根据模式展示：
-   - overview 网格同步预览
-   - switch 模式单视频聚焦审阅
-4. annotation workspace 在前端本地状态上工作
+- `docs/ProSemA.md`
+
+目标流程：
+
+1. 从选定 dataset / task / episode 子集提取轨迹特征。
+2. 对轨迹做重采样、归一化和 DTW 距离建模。
+3. 在轨迹子集上运行 PAM / K-Medoids 聚类。
+4. 收敛得到若干个 prototype / medoid / barycenter。
+5. 为每个簇选择代表性轨迹，作为人工标注锚点。
+
+这一步的产出包括：
+
+- 轨迹类别划分结果
+- 原型轨迹 / medoid 轨迹
+- 后续人工标注的最小代表集
+
+### 6.4 人工标注原型轨迹
+
+目标：
+只对少量代表性轨迹做人工阶段标注，而不是对全部 episode 逐条标注。
+
+当前前端承载位置：
+
+- `frontend/src/pages/VideoPreviewPage.jsx`
+- `frontend/src/components/annotations/AnnotationWorkspaceCard.jsx`
+
+目标流程：
+
+1. 用户在单视频工作台中查看任务描述、视频、时间轴与当前 annotation。
+2. 用户围绕 prototype / anchor 轨迹添加阶段、事件边界和语义标签。
+3. 标注结果先形成 prototype 级语义参考。
+
+当前真实状态需要明确：
+
+- 现在前端已经有可交互的 annotation UI 原型。
+- 但标注状态仍是前端本地 state，还没有后端持久化 API。
+
+因此这一阶段目前更准确地说是：
+
+- 已有“人工标注原型”的前端原型能力
+- 尚未完全成为持久化标注系统
+
+### 6.5 过滤算子与质量筛选
+
+目标：
+在标签扩散前，先把明显异常、结构缺失或质量不足的样本筛掉，并补充质量 tag。
+
+对应外部分析体系：
+
+- `/home/ryan/Documents/robot/robot_data_analysis`
+- `docs/robot-data-analysis-operators.md`
+
+目标流程：
+
+1. 对候选 episode 执行结构、时间同步、动作、视觉、深度、末端轨迹及时长分布等算子。
+2. 对样本生成质量判断结果与过滤标签。
+3. 将低质量样本排除出扩散集合，或保留但打上风险 tag。
+
+这一阶段的输出应至少包括：
+
+- `pass / fail` 或 `normal / suboptimal / outlier`
+- 质量 issue 列表
+- 质量 tag / 过滤 tag
+
+从整体架构上看，这一步是：
+
+- 人工标注前后的数据清洗器
+- ProSemA 扩散前的重要输入约束
+
+### 6.6 ProSemA 语义扩散
+
+目标：
+把少量人工标注过的 prototype 语义，传播到全部未标注轨迹。
+
+对应方法参考：
+
+- `docs/ProSemA.md`
+
+目标流程：
+
+1. 将人工标注从 anchor / prototype 投射到 barycenter。
+2. 利用多原型 DTW 对齐，把语义标签传播到全部轨迹。
+3. 为每条轨迹补充：
+   - phase labels
+   - phase progress
+   - confidence
+   - anomaly score
+
+这一阶段的本质不是重新人工标注，而是：
+
+- 用少量人工标注驱动全量自动扩散
+- 让每条轨迹都获得语义标签，而不只是 quality tag
+
+### 6.7 标签汇总与最终数据形态
+
+目标：
+让每条数据最终同时拥有“语义标签”和“质量标签”。
+
+目标汇总结果：
+
+1. 语义标签
+   - 来自 prototype 人工标注 + ProSemA 扩散
+2. 质量标签
+   - 来自 `robot_data_analysis` 的过滤 / 质检算子
+3. 最终 episode / trajectory 级对象
+   - 原始轨迹
+   - 视频与时间轴上下文
+   - 语义阶段 tag
+   - 质量过滤 tag
+   - 可选的 confidence / anomaly score
+
+可以把这条目标链路概括成：
+
+```text
+Load Dataset
+  -> Enter Video Preview
+  -> PAM / K-Medoids Prototype Mining
+  -> Manual Annotation on Prototype Trajectories
+  -> robot_data_analysis Filtering / Quality Tags
+  -> ProSemA Label Propagation
+  -> All Trajectories Receive Semantic Tags + Quality Tags
+```
+
+当前要避免误解的一点是：
+
+- 这条链路是当前架构文档定义的目标主流程和集成方向。
+- 其中 dataset 读取、视频审阅、时间轴标注 UI 已经在本仓库里有基础实现。
+- 而 PAM 聚类、`robot_data_analysis` 过滤和 ProSemA 全量扩散，更接近下一阶段要正式打通的能力链路。
 
 ## 7. 当前 API 面
 
@@ -501,7 +683,7 @@ Browser
 - annotation CRUD API
 - 存储层选型
 - 版本与历史记录
-- 多用户协作策略
+- 单用户标注保存与恢复机制
 - 与 operator 的联动接口
 
 比较顺的建设顺序是：
@@ -520,8 +702,8 @@ Browser
 还没有数据库来存储：
 
 - annotations
-- 用户设置
-- 团队协作状态
+- 标注版本
+- 审阅上下文
 - 审阅历史
 
 ### 9.2 Operator 只是脚手架
@@ -616,5 +798,5 @@ Browser
 - 增加测试
 - 固定契约
 - 做持久化
-- 把标注工作台升级为真正的协作系统
+- 把标注工作台升级为真正可保存的标注系统
 - 把 operator 扩展位升级为可执行能力
